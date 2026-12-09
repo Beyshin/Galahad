@@ -5,6 +5,7 @@ import AddFileModal from "../components/AddFileModal.jsx";
 import {useNavigate} from "react-router-dom";
 import ShareModal from "../components/ShareModal.jsx";
 import {usePopup} from "../context/PopupContext.jsx";
+import SearchBar from "../components/SearchBar.jsx";
 
 const MainPage = ({setIsAuthenticated}) => {
     const [files, setFiles] = useState([]);
@@ -15,6 +16,12 @@ const MainPage = ({setIsAuthenticated}) => {
     const [searchResults, setSearchResults] = useState([]);
     const [isLoading, setIsLoading] = useState(false);
     const [sharingFile, setSharingFile] = useState(null);
+    const [filter, setFilter] = useState("");
+
+    const filteredFiles = files.filter((file) =>
+        file.name.toLowerCase().includes(filter.toLowerCase())
+    );
+
     const navigate = useNavigate();
 
     const {addPopup} = usePopup();
@@ -124,6 +131,7 @@ const MainPage = ({setIsAuthenticated}) => {
         fetchFiles(type);
     }, [type]);
 
+
     return (
         <div className="flex h-screen w-full bg-gray-50 font-sans">
 
@@ -178,23 +186,23 @@ const MainPage = ({setIsAuthenticated}) => {
 
             <main className="flex-1 relative flex flex-col h-full overflow-hidden">
 
-                <header className="px-8 py-6 bg-white shadow-sm z-10">
+                <header className="px-8 py-6 bg-white shadow-sm z-10 flex flex-row">
                     <h2 className="text-xl font-semibold text-gray-800">Pliki</h2>
+                    <SearchBar setFilter={setFilter} />
                 </header>
 
                 <div className="flex-1 p-8 overflow-y-auto">
                     {isLoading ? (
                         <div className="flex items-center justify-center h-full text-gray-400">
-                            <div className="w-12 h-12 border-4 border-gray-200 border-t-blue-600 rounded-full animate-spin">
-                            </div>
+                            <div className="w-12 h-12 border-4 border-gray-200 border-t-blue-600 rounded-full animate-spin"></div>
                         </div>
-                    ): files.length === 0 ? (
+                    ) : filteredFiles.length === 0 ? (
                         <div className="flex items-center justify-center h-full text-gray-400">
-                            Brak plików do wyświetlenia.
+                            {files.length === 0 ? "Brak plików do wyświetlenia." : "Brak plików pasujących do wyszukiwania."}
                         </div>
                     ) : (
                         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-6 pb-20">
-                            {files.map((file) => (
+                            {filteredFiles.map((file) => (
                                 <FileCard
                                     key={file.s3_key}
                                     name={file.name}
@@ -216,7 +224,7 @@ const MainPage = ({setIsAuthenticated}) => {
                 </div>
             </main>
 
-            <AddFileModal onClose={() => setIsModalOpen(false)} isOpen={isModalOpen} onSubmit={fetchFiles}></AddFileModal>
+            <AddFileModal onClose={() => setIsModalOpen(false)} isOpen={isModalOpen} onSubmit={() => fetchFiles(type)}></AddFileModal>
             <ShareModal onClose={() => setIsShareModalOpen(false)}
                         isOpen={isShareModalOpen}
                         onSubmitShare={async (users) => {
