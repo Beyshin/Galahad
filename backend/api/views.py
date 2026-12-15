@@ -5,7 +5,7 @@ import boto3
 from botocore.client import Config
 from botocore.exceptions import ClientError
 from django.conf import settings
-from django.contrib.auth.models import User
+from django.contrib.auth.models import User, Group
 from django.http.response import JsonResponse
 from .models import Tag, File
 from django.views.decorators.csrf import csrf_exempt
@@ -57,10 +57,13 @@ def add_file(request):
     if request.method == 'POST':
 
         file_name = request.POST.get('name')
-
+        file_desc = request.POST.get('description')
         file_obj = request.FILES.get('file')
 
+        extension = file_obj.name.split('.')[-1]
+
         print(f"Received name: {file_name}")
+        print(f"Received description: {file_desc}")
         print(f"Received file: {file_obj}")
 
         if not file_obj:
@@ -77,17 +80,26 @@ def add_file(request):
                 file_obj.name,
                 ExtraArgs={'ContentType': file_obj.content_type}
             )
-        except ClientError as e:
-            print(e)
-            return JsonResponse({'error': 'Failed to upload to S3'}, status=500)
 
-        try:
             new_file = File.objects.create(
                 name=file_name if file_name else file_obj.name,
                 s3_key=file_obj.name,
-                created_by=request.user
+                created_by=request.user,
+                description=file_desc if file_desc else "",
+                extension=extension,
+
             )
+
+            tag_names = request.POST.getlist('tags')
+
+            if tag_names:
+                groups = request.user.groups.filter(name__in=tag_names)
+                new_file.tags.set(groups)
+
             new_file.save()
+        except ClientError as e:
+            print(e)
+            return JsonResponse({'error': 'Failed to upload to S3'}, status=500)
         except Exception as e:
             print(e)
             return JsonResponse({'error': 'Failed to save to database'}, status=500)
@@ -126,23 +138,26 @@ def list_all_files(request):
     if request.method == 'GET':
         s3_client = boto3.client('s3', region_name=settings.AWS_REGION, aws_secret_access_key=settings.AWS_SECRET_ACCESS_KEY, aws_access_key_id=settings.AWS_ACCESS_KEY_ID, config=Config(signature_version='s3v4'))
 
-        bucket_name = settings.AWS_BUCKET_NAME
-
         try:
             files = File.objects.all()
             files_data = []
             for file in files:
+                flag = False
+                if file.created_by == request.user:
+                    flag = True
                 presigned_url = s3_client.generate_presigned_url(
                     'get_object',
                     Params={'Bucket': settings.AWS_BUCKET_NAME, 'Key': file.s3_key},
                     ExpiresIn=3600
                 )
-
                 files_data.append({
                     'id': str(file.id),
                     'name': file.name,
                     's3_key': file.s3_key,
                     's3_url': presigned_url,
+                    'description': file.description,
+                    'extension': file.extension,
+                    'owner': flag
                 })
             return JsonResponse({'files': files_data}, status=200)
         except Exception as e:
@@ -170,6 +185,9 @@ def list_files_by_user(request):
                 'name': file.name,
                 's3_key': file.s3_key,
                 's3_url': presigned_url,
+                'description': file.description,
+                'extension': file.extension,
+                'owner': True
             })
         return JsonResponse({'files': files_data}, status=200)
     else:
@@ -197,11 +215,59 @@ def list_files_by_share(request):
                 'name': file.name,
                 's3_key': file.s3_key,
                 's3_url': presigned_url,
+                'description': file.description,
+                'extension': file.extension,
+                'owner': False
             })
 
         return JsonResponse({'files': files_data}, status=200)
     else:
         return JsonResponse({'message': "method not allowed"}, status=405)
+
+
+def list_files_by_group(request):
+    if not request.user.is_authenticated:
+        return JsonResponse({'error': 'Unauthorized'}, status=401)
+
+    if request.method == 'GET':
+        filter_group = request.GET.get('group')
+
+        if not filter_group:
+            return JsonResponse({'error': 'Group parameter is required'}, status=400)
+
+        if not request.user.groups.filter(name=filter_group).exists():
+            return JsonResponse({'error': 'Forbidden'}, status=403)
+
+
+
+        print("GROUP TO FILTER BY: " + filter_group)
+        files = File.objects.filter(tags__name=filter_group).distinct()
+        files_data = []
+
+        s3_client = boto3.client('s3', region_name=settings.AWS_REGION,
+                                 aws_secret_access_key=settings.AWS_SECRET_ACCESS_KEY,
+                                 aws_access_key_id=settings.AWS_ACCESS_KEY_ID, config=Config(signature_version='s3v4'))
+        for file in files:
+            flag = False
+            if file.created_by == request.user:
+                flag = True
+            presigned_url = s3_client.generate_presigned_url(
+                'get_object',
+                Params={'Bucket': settings.AWS_BUCKET_NAME, 'Key': file.s3_key},
+                ExpiresIn=3600
+            )
+            files_data.append({
+                'id': str(file.id),
+                'name': file.name,
+                's3_key': file.s3_key,
+                's3_url': presigned_url,
+                'description': file.description,
+                'extension': file.extension,
+                'owner': flag
+            })
+        return JsonResponse({'files': files_data}, status=200)
+    else:
+        return JsonResponse({'error': 'method not allowed'}, status=405)
 
 @csrf_exempt
 def share_file(request):
@@ -237,6 +303,18 @@ def get_users(request):
         return JsonResponse({'users': users_data})
     else:
         return JsonResponse({"message": "method not allowed"}, status=405)
+
+def get_user_groups(request):
+    if not request.user.is_authenticated:
+        return JsonResponse({'error': 'Unauthorized'}, status=401)
+    if request.method == 'GET':
+        user = request.user
+        user_groups = list(user.groups.values_list('name', flat=True))
+        print(user_groups)
+        return JsonResponse({'user_groups': user_groups}, status=200)
+    else:
+        return JsonResponse({"message": "method not allowed"}, status=405)
+
 
 
 class TagListView(generics.ListAPIView):

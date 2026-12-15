@@ -1,6 +1,6 @@
 from datetime import datetime
 
-from django.contrib.auth.models import User
+from django.contrib.auth.models import User, Group
 from django.db import models
 
 def get_default_user():
@@ -23,7 +23,10 @@ class File(models.Model):
     created_by = models.ForeignKey(User, on_delete=models.CASCADE, default=get_default_user)
     shared_to_users = models.ManyToManyField(User, default=None, blank=True, related_name='shared_to_users')
 
-    tags = models.ManyToManyField(Tag, blank=True)
+    description = models.TextField(max_length=1024, default='test description')
+    extension = models.TextField(max_length=30, default='.test')
+
+    tags = models.ManyToManyField(Group, default=None, blank=True, related_name='tags')
 
 
     def __str__(self):
