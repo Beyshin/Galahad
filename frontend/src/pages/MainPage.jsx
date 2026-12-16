@@ -1,5 +1,5 @@
 import FileCard from "../components/FileCard.jsx";
-import { useEffect, useState } from "react";
+import {useEffect, useState} from "react";
 import Button from "../components/Button.jsx";
 import AddFileModal from "../components/AddFileModal.jsx";
 import {useNavigate} from "react-router-dom";
@@ -17,6 +17,8 @@ const MainPage = ({setIsAuthenticated}) => {
     const [isLoading, setIsLoading] = useState(false);
     const [sharingFile, setSharingFile] = useState(null);
     const [filter, setFilter] = useState("");
+    const [groups, setGroups] = useState([]);
+    const [selectedGroup, setSelectedGroup] = useState("");
 
     const filteredFiles = files.filter((file) =>
         file.name.toLowerCase().includes(filter.toLowerCase())
@@ -26,7 +28,28 @@ const MainPage = ({setIsAuthenticated}) => {
 
     const {addPopup} = usePopup();
 
-    const fetchFiles = async (type) => {
+
+    const fetchUserGroups = async () => {
+        try {
+            console.log("halo")
+            const res = await fetch("http://localhost:8080/api/groups", {
+                method: "GET",
+                credentials: "include",
+            });
+
+            if (!res.ok) {
+                throw new Error("Failed to fetch user groups");
+            }
+
+            const data = await res.json();
+            setGroups(data["user_groups"]);
+            console.log(data["user_groups"]);
+        } catch (error) {
+            console.log(error);
+        }
+    }
+
+    const fetchFiles = async (type, group = selectedGroup) => {
         try {
             setIsLoading(true);
             let endpoint = "/files";
@@ -40,11 +63,24 @@ const MainPage = ({setIsAuthenticated}) => {
                 case "shared":
                     endpoint = "/sharedFiles";
                     break;
+                case "group":
+                    endpoint = "/groupFiles";
+                    break;
             }
-            const response = await fetch(`http://localhost:8080/api${endpoint}`, {
-                method: "GET",
-                credentials: 'include'
-            });
+
+            let response = "";
+            if(type === "group"){
+                response = await fetch(`http://localhost:8080/api${endpoint}?group=${encodeURIComponent(group)}`, {
+                    method: "GET",
+                    credentials: "include",
+                })
+            }else{
+                response = await fetch(`http://localhost:8080/api${endpoint}`, {
+                    method: "GET",
+                    credentials: 'include',
+                });
+            }
+
 
             if (!response.ok) {
                 console.error(response.statusText);
@@ -81,7 +117,7 @@ const MainPage = ({setIsAuthenticated}) => {
     }
 
     const shareFile = async (file) => {
-        try{
+        try {
             setIsShareModalOpen(true);
             setSharingFile(file);
             const res = await fetch("http://localhost:8080/api/users", {
@@ -95,13 +131,13 @@ const MainPage = ({setIsAuthenticated}) => {
             const data = await res.json();
             setUsers(data["users"]);
             console.log(data["users"]);
-        }catch(err) {
+        } catch (err) {
             console.error(err);
         }
     }
 
     const removeFile = async (file) => {
-        try{
+        try {
             const res = await fetch("http://localhost:8080/api/removeFile/", {
                 method: "POST",
                 credentials: 'include',
@@ -121,15 +157,22 @@ const MainPage = ({setIsAuthenticated}) => {
 
             fetchFiles(type);
             addPopup("Pomyślnie usunięto plik.", "success");
-        }catch(err) {
+        } catch (err) {
             console.error(err);
         }
     }
 
 
     useEffect(() => {
-        fetchFiles(type);
-    }, [type]);
+        fetchUserGroups();
+    }, [])
+
+
+
+
+    useEffect(() => {
+        fetchFiles(type, selectedGroup);
+    }, [type, selectedGroup]);
 
 
     return (
@@ -178,92 +221,121 @@ const MainPage = ({setIsAuthenticated}) => {
                             </button>
                         </li>
                     </ul>
-                </nav>
-                <div className="mx-auto mb-5">
-                    <Button text="Wyloguj" color="bg-red-500" action={logout}/>
-                </div>
-            </aside>
 
-            <main className="flex-1 relative flex flex-col h-full overflow-hidden">
-
-                <header className="px-8 py-6 bg-white shadow-sm z-10 flex flex-row">
-                    <h2 className="text-xl font-semibold text-gray-800">Pliki</h2>
-                    <SearchBar setFilter={setFilter} />
-                </header>
-
-                <div className="flex-1 p-8 overflow-y-auto">
-                    {isLoading ? (
-                        <div className="flex items-center justify-center h-full text-gray-400">
-                            <div className="w-12 h-12 border-4 border-gray-200 border-t-blue-600 rounded-full animate-spin"></div>
-                        </div>
-                    ) : filteredFiles.length === 0 ? (
-                        <div className="flex items-center justify-center h-full text-gray-400">
-                            {files.length === 0 ? "Brak plików do wyświetlenia." : "Brak plików pasujących do wyszukiwania."}
-                        </div>
-                    ) : (
-                        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-6 pb-20">
-                            {filteredFiles.map((file) => (
-                                <FileCard
-                                    key={file.s3_key}
-                                    name={file.name}
-                                    s3Url={file.s3_url}
-                                    onShare={() => shareFile(file)}
-                                    onDelete={() => removeFile(file)}
-                                />
-                            ))}
-                        </div>
-                    )}
-                </div>
-
-                <div className="absolute bottom-8 right-8 z-20">
-                    <Button
-                        color="bg-blue-600 hover:bg-blue-700 text-white shadow-lg transition-transform hover:scale-105"
-                        text="Dodaj plik"
-                        action={() => setIsModalOpen(true)}
-                    />
-                </div>
-            </main>
-
-            <AddFileModal onClose={() => setIsModalOpen(false)} isOpen={isModalOpen} onSubmit={() => fetchFiles(type)}></AddFileModal>
-            <ShareModal onClose={() => setIsShareModalOpen(false)}
-                        isOpen={isShareModalOpen}
-                        onSubmitShare={async (users) => {
-                            try{
-                                const users_id = users.map((user) => user.id);
-                                console.log("users id:" + users_id);
-                                console.log("file id: " + sharingFile.id);
-                                const res = await fetch("http://localhost:8080/api/shareFile/", {
-                                    method: "POST",
-                                    credentials: "include",
-                                    headers: {
-                                        "content-type": "application/json",
-                                    },
-                                    body: JSON.stringify({
-                                        "users_id": users_id,
-                                        "file_id": sharingFile.id
-                                    }),
-                                })
-                            }catch(err){
-                                console.log(err);
-                            }finally {
-                                setSharingFile(null);
-                            }
-                        }}
-                        onSearchChange={(val) => {
-                            if (val.trim().length === 0) {
-                                setSearchResults([]);
-                            } else {
-                                setSearchResults(users.filter(u =>
-                                    u.username.toLowerCase().includes(val.toLowerCase())
-                                ));
-                            }
-                        }}
-                        searchResults={searchResults}
-                        file={sharingFile}
-            >
-            </ShareModal>
+                    <ul>
+                        {groups.map((group, idx) => {
+                            return (
+                                <button
+                                    key={idx}
+                                    className={`w-full text-left px-4 py-2 rounded-lg transition-colors ${
+                                        type === "group" && selectedGroup === group
+                                            ? "bg-blue-50 text-blue-700 font-medium"
+                                            : "text-gray-600 hover:bg-gray-100"
+                                    }`}
+                                    onClick={() => {
+                                        setType("group");
+                                        setSelectedGroup(group);
+                                    }}
+                                        >
+                                    {group}
+                                        </button>
+                                        )
+                                    })
+                        }
+                            </ul>
+                            </nav>
+                            <div className="mx-auto mb-5">
+                            <Button text="Wyloguj" color="bg-red-500" action={logout}/>
         </div>
-    );
+</aside>
+
+    <main className="flex-1 relative flex flex-col h-full overflow-hidden">
+
+        <header className="px-8 py-6 bg-white shadow-sm z-10 flex flex-row">
+            <h2 className="text-xl font-semibold text-gray-800">Pliki</h2>
+            <SearchBar setFilter={setFilter}/>
+        </header>
+
+        <div className="flex-1 p-8 overflow-y-auto">
+            {isLoading ? (
+                <div className="flex items-center justify-center h-full text-gray-400">
+                    <div
+                        className="w-12 h-12 border-4 border-gray-200 border-t-blue-600 rounded-full animate-spin"></div>
+                </div>
+            ) : filteredFiles.length === 0 ? (
+                <div className="flex items-center justify-center h-full text-gray-400">
+                    {files.length === 0 ? "Brak plików do wyświetlenia." : "Brak plików pasujących do wyszukiwania."}
+                </div>
+            ) : (
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-6 pb-20">
+                    {filteredFiles.map((file, idx) => (
+                        <FileCard
+                            key={file.id}
+                            name={file.name}
+                            s3Url={file.s3_url}
+                            description={file.description}
+                            extension={file.extension}
+                            s3Key={file.s3_key}
+                            onShare={() => shareFile(file)}
+                            onDelete={() => removeFile(file)}
+                            isOwner={file.owner}
+                        />
+                    ))}
+                </div>
+            )}
+        </div>
+
+        <div className="absolute bottom-8 right-8 z-20">
+            <Button
+                color="bg-blue-600 hover:bg-blue-700 text-white shadow-lg transition-transform hover:scale-105"
+                text="Dodaj plik"
+                action={() => setIsModalOpen(true)}
+            />
+        </div>
+    </main>
+
+    <AddFileModal onClose={() => setIsModalOpen(false)} isOpen={isModalOpen}
+                  onSubmit={() => fetchFiles(type)} groups={groups}></AddFileModal>
+    <ShareModal onClose={() => setIsShareModalOpen(false)}
+                isOpen={isShareModalOpen}
+                onSubmitShare={async (users) => {
+                    try {
+                        const users_id = users.map((user) => user.id);
+                        console.log("users id:" + users_id);
+                        console.log("file id: " + sharingFile.id);
+                        const res = await fetch("http://localhost:8080/api/shareFile/", {
+                            method: "POST",
+                            credentials: "include",
+                            headers: {
+                                "content-type": "application/json",
+                            },
+                            body: JSON.stringify({
+                                "users_id": users_id,
+                                "file_id": sharingFile.id
+                            }),
+                        })
+                    } catch (err) {
+                        console.log(err);
+                    } finally {
+                        setSharingFile(null);
+                    }
+                }}
+                onSearchChange={(val) => {
+                    if (val.trim().length === 0) {
+                        setSearchResults([]);
+                    } else {
+                        setSearchResults(users.filter(u =>
+                            u.username.toLowerCase().includes(val.toLowerCase())
+                        ));
+                    }
+                }}
+                searchResults={searchResults}
+                file={sharingFile}
+    >
+    </ShareModal>
+</div>
+)
+    ;
 };
 
 export default MainPage;
