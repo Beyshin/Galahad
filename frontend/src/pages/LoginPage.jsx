@@ -4,7 +4,7 @@ import {useNavigate, useNavigation} from "react-router-dom";
 import {usePopup} from "../context/PopupContext.jsx";
 
 
-export default function LoginPage({setIsAuthenticated}) {
+export default function LoginPage({setIsAuthenticated, setIsAdmin}) {
     const navigate = useNavigate();
 
     const [username, setUsername] = useState("");
@@ -30,6 +30,8 @@ export default function LoginPage({setIsAuthenticated}) {
 
             if(res.ok){
                 console.log("Successfully logged in");
+                const data = await res.json();
+                setIsAdmin(data.is_admin === true);
                 setIsAuthenticated(true);
                 addPopup("Pomyślnie zalogowano", "success");
                 navigate("/home");

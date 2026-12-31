@@ -6,8 +6,9 @@ import {useNavigate} from "react-router-dom";
 import ShareModal from "../components/ShareModal.jsx";
 import {usePopup} from "../context/PopupContext.jsx";
 import SearchBar from "../components/SearchBar.jsx";
+import AdminPanel from "../components/AdminPanel.jsx";
 
-const MainPage = ({setIsAuthenticated}) => {
+const MainPage = ({setIsAuthenticated, isAdmin}) => {
     const [files, setFiles] = useState([]);
     const [isModalOpen, setIsModalOpen] = useState(false);
     const [isShareModalOpen, setIsShareModalOpen] = useState(false);
@@ -244,6 +245,7 @@ const MainPage = ({setIsAuthenticated}) => {
                         }
                             </ul>
                             </nav>
+                            {isAdmin && <AdminPanel/>}
                             <div className="mx-auto mb-5">
                             <Button text="Wyloguj" color="bg-red-500" action={logout}/>
         </div>

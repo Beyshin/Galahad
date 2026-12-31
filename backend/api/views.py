@@ -32,7 +32,7 @@ def login_user(request):
             user = authenticate(request, username=username, password=password)
             if user is not None:
                 login(request, user)
-                return JsonResponse({'status': 'logged_in'}, status=200)
+                return JsonResponse({'status': 'logged_in', 'is_admin': user.is_superuser}, status=200)
             else:
                 return JsonResponse({'status': 'failed'}, status=401)
         except ClientError as e:

@@ -8,6 +8,7 @@ import {PopupProvider} from "./context/PopupContext.jsx";
 
 function App() {
     const [isAuthenticated, setIsAuthenticated] = useState(false);
+    const [isAdmin, setIsAdmin] = useState(false);
 
 
   return (
@@ -15,11 +16,11 @@ function App() {
           <BrowserRouter>
             {/* Routes */}
             <Routes>
-                <Route path="/" element={<LoginPage setIsAuthenticated={setIsAuthenticated} />} />
-                <Route path="/login" element={<LoginPage setIsAuthenticated={setIsAuthenticated} />} />
+                <Route path="/" element={<LoginPage setIsAuthenticated={setIsAuthenticated} setIsAdmin={setIsAdmin} />} />
+                <Route path="/login" element={<LoginPage setIsAuthenticated={setIsAuthenticated} setIsAdmin={setIsAdmin} />} />
                 <Route path="/home" element={
                     <ProtectedRoute isAuthenticated={isAuthenticated}>
-                        <MainPage setIsAuthenticated={setIsAuthenticated}/>
+                        <MainPage setIsAuthenticated={setIsAuthenticated} isAdmin={isAdmin}/>
                     </ProtectedRoute>
                 } />
             </Routes>
