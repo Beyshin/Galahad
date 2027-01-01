@@ -7,6 +7,7 @@ import ShareModal from "../components/ShareModal.jsx";
 import {usePopup} from "../context/PopupContext.jsx";
 import SearchBar from "../components/SearchBar.jsx";
 import AdminPanel from "../components/AdminPanel.jsx";
+import UserManagement from "../components/UserManagement.jsx";
 
 const MainPage = ({setIsAuthenticated, isAdmin}) => {
     const [files, setFiles] = useState([]);
@@ -172,6 +173,7 @@ const MainPage = ({setIsAuthenticated, isAdmin}) => {
 
 
     useEffect(() => {
+        if (type === "users") return;
         fetchFiles(type, selectedGroup);
     }, [type, selectedGroup]);
 
@@ -245,7 +247,15 @@ const MainPage = ({setIsAuthenticated, isAdmin}) => {
                         }
                             </ul>
                             </nav>
-                            {isAdmin && <AdminPanel/>}
+                            {isAdmin && (
+                                <AdminPanel
+                                    isManagingUsers={type === "users"}
+                                    onManageUsers={() => {
+                                        setFilter("");
+                                        setType("users");
+                                    }}
+                                />
+                            )}
                             <div className="mx-auto mb-5">
                             <Button text="Wyloguj" color="bg-red-500" action={logout}/>
         </div>
@@ -253,6 +263,7 @@ const MainPage = ({setIsAuthenticated, isAdmin}) => {
 
     <main className="flex-1 relative flex flex-col h-full overflow-hidden">
 
+        {isAdmin && type === "users" ? <UserManagement/> : <>
         <header className="px-8 py-6 bg-white shadow-sm z-10 flex flex-row">
             <h2 className="text-xl font-semibold text-gray-800">Pliki</h2>
             <SearchBar setFilter={setFilter}/>
@@ -294,6 +305,7 @@ const MainPage = ({setIsAuthenticated, isAdmin}) => {
                 action={() => setIsModalOpen(true)}
             />
         </div>
+        </>}
     </main>
 
     <AddFileModal onClose={() => setIsModalOpen(false)} isOpen={isModalOpen}

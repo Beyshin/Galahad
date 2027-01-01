@@ -1,6 +1,7 @@
 from django.urls import path
 from .views import test, add_file, TagListView, list_all_files, login_user, logout_user, get_users, \
-  remove_file, list_files_by_user, list_files_by_share, share_file, get_user_groups, list_files_by_group
+  remove_file, list_files_by_user, list_files_by_share, share_file, get_user_groups, list_files_by_group, \
+  admin_users
 
 urlpatterns = [
   path("test/", test, name='test'),
@@ -16,4 +17,5 @@ urlpatterns = [
   path("shareFile/", share_file, name="share_file"),
   path("groupFiles/", list_files_by_group, name="group_files"),
   path("groups/", get_user_groups, name='user_groups'),
+  path("adminUsers/", admin_users, name='admin_users'),
 ]

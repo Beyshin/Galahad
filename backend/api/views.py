@@ -11,6 +11,10 @@ from .models import Tag, File
 from django.views.decorators.csrf import csrf_exempt
 from rest_framework import generics
 from django.contrib.auth import authenticate, login, logout
+from django.contrib.auth.password_validation import validate_password
+from django.core.exceptions import ValidationError
+from django.db import transaction
+from django.utils import translation
 from .serializers import TagSerializer
 
 # Create your views here.
@@ -315,6 +319,87 @@ def get_user_groups(request):
     else:
         return JsonResponse({"message": "method not allowed"}, status=405)
 
+
+
+def serialize_user(user):
+    return {
+        'id': user.id,
+        'username': user.username,
+        'is_admin': user.is_superuser,
+        'groups': [group.name for group in user.groups.all()],
+    }
+
+
+# GET, POST /api/adminUsers - tylko dla administratorow
+@csrf_exempt
+def admin_users(request):
+    if not request.user.is_authenticated:
+        return JsonResponse({'error': 'Unauthorized'}, status=401)
+    if not request.user.is_superuser:
+        return JsonResponse({'error': 'Forbidden'}, status=403)
+
+    if request.method == 'GET':
+        users = User.objects.prefetch_related('groups').order_by('username')
+        return JsonResponse({
+            'users': [serialize_user(user) for user in users],
+            'groups': list(Group.objects.order_by('name').values('id', 'name')),
+        })
+    if request.method == 'POST':
+        return create_employee(request)
+    return JsonResponse({'error': 'method not allowed'}, status=405)
+
+
+def create_employee(request):
+    try:
+        data = json.loads(request.body)
+    except ValueError:
+        data = None
+    if not isinstance(data, dict):
+        return JsonResponse({'error': 'Invalid JSON'}, status=400)
+
+    username = data.get('username')
+    password = data.get('password')
+    group_ids = data.get('groups', [])
+    errors = {}
+
+    # Uprawnienia na sztywno, zeby nie dalo sie tu utworzyc administratora.
+    user = User(
+        username=username.strip() if isinstance(username, str) else '',
+        is_staff=False,
+        is_superuser=False,
+    )
+
+    with translation.override('pl'):
+        try:
+            user.full_clean(exclude=['password'])
+        except ValidationError as e:
+            errors.update(e.message_dict)
+
+        if not isinstance(password, str) or not password:
+            errors['password'] = ['Hasło jest wymagane.']
+        else:
+            try:
+                validate_password(password, user)
+            except ValidationError as e:
+                errors['password'] = list(e.messages)
+
+    groups = []
+    if not isinstance(group_ids, list) or not all(type(group_id) is int for group_id in group_ids):
+        errors['groups'] = ['Nieprawidłowa lista grup.']
+    else:
+        groups = list(Group.objects.filter(id__in=group_ids))
+        if len(groups) != len(set(group_ids)):
+            errors['groups'] = ['Wybrana grupa nie istnieje.']
+
+    if errors:
+        return JsonResponse({'errors': errors}, status=400)
+
+    user.set_password(password)
+    with transaction.atomic():
+        user.save()
+        user.groups.set(groups)
+
+    return JsonResponse({'user': serialize_user(user)}, status=201)
 
 
 class TagListView(generics.ListAPIView):
